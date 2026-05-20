@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TradeWars — Tariff Simulator</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --navy:  #050d1a;
+  --teal:  #00b4d8;
+  --teal2: #0077a8;
+  --amber: #f4a261;
+  --green: #57cc99;
+  --red:   #e63946;
+  --muted: rgba(255,255,255,0.42);
+  --border:rgba(255,255,255,0.07);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--navy);
+  font-family: 'Space Grotesk', sans-serif;
+  color: #fff;
+  height: 100vh;
+  overflow: hidden;
+}
+
+body::before {
+  content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(ellipse 700px 600px at 55% 28%, rgba(0,180,216,.10) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 400px at 88% 75%, rgba(244,162,97,.07) 0%, transparent 70%),
+    radial-gradient(ellipse 300px 300px at 8% 80%,  rgba(87,204,153,.05) 0%, transparent 70%);
+}
+
+.app {
+  position:relative; z-index:1;
+  display:grid;
+  grid-template-rows: 52px 1fr;
+  grid-template-columns: 1fr 380px;
+  grid-template-areas: "nav nav" "globe panel";
+  height: 100vh;
+}
+
+/* ── NAV ── */
+nav {
+  grid-area:nav;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 28px;
+  background:rgba(5,13,26,.97);
+  border-bottom:1px solid rgba(0,180,216,.14);
+  z-index:100;
+}
+.logo { display:flex; align-items:center; gap:10px; }
+.logo-icon { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,var(--teal),var(--teal2)); display:flex; align-items:center; justify-content:center; font-size:15px; }
+.logo-text { font-size:16px; font-weight:700; letter-spacing:-.4px; }
+.logo-text em { color:var(--teal); font-style:normal; }
+.logo-tag { font-size:9px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--teal); background:rgba(0,180,216,.12); padding:2px 8px; border-radius:20px; margin-left:4px; }
+.nav-center { display:flex; gap:3px; }
+.nav-pill { padding:5px 14px; border-radius:20px; font-size:11.5px; font-weight:500; color:var(--muted); cursor:pointer; }
+.nav-pill.active { background:rgba(0,180,216,.14); color:var(--teal); }
+.nav-right { display:flex; align-items:center; gap:10px; }
+.nav-btn { padding:6px 14px; border-radius:7px; font-size:11px; font-weight:600; border:1px solid rgba(0,180,216,.28); background:rgba(0,180,216,.08); color:var(--teal); cursor:pointer; }
+.nav-btn.ghost { background:transparent; color:var(--muted); border-color:var(--border); }
+
+/* ── GLOBE SIDE ── */
+.globe-side {
+  grid-area:globe;
+  display:flex; flex-direction:column;
+  padding:16px 12px 12px 22px;
+  gap:12px; overflow:hidden;
+}
+
+.scenarios { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.sc-label { font-size:9.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:rgba(255,255,255,.28); margin-right:2px; }
+.sc-chip { padding:5px 13px; border-radius:20px; font-size:11px; font-weight:500; border:1px solid var(--border); color:var(--muted); cursor:pointer; transition:all .2s; }
+.sc-chip.active { background:rgba(244,162,97,.14); border-color:rgba(244,162,97,.42); color:var(--amber); font-weight:600; }
+
+.globe-wrap { position:relative; flex:1; display:flex; align-items:center; justify-content:center; min-height:0; }
+#globeCanvas { max-width:100%; max-height:100%; filter:drop-shadow(0 0 38px rgba(0,180,216,.18)); }
+
+.globe-tooltip {
+  position:absolute; bottom:22px; right:22px;
+  background:rgba(4,12,28,.95); border:1px solid rgba(0,180,216,.38);
+  border-radius:12px; padding:14px 18px; min-width:162px;
+  box-shadow:0 8px 32px rgba(0,0,0,.5);
+}
+.tt-flag { font-size:22px; margin-bottom:5px; }
+.tt-name { font-size:13px; font-weight:700; margin-bottom:8px; }
+.tt-row { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:5px; }
+.tt-k { font-size:10px; color:var(--muted); }
+.tt-v { font-size:11px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+
+.route-label { position:absolute; padding:3px 9px; border-radius:20px; font-size:10px; font-weight:600; letter-spacing:.04em; pointer-events:none; transition:opacity .4s; }
+
+.stat-row { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+.stat-card {
+  background:rgba(255,255,255,.027); border:1px solid var(--border);
+  border-radius:12px; padding:11px 13px; position:relative; overflow:hidden;
+}
+.stat-card::after { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+.sc-val { font-size:20px; font-weight:700; letter-spacing:-.6px; font-family:'JetBrains Mono',monospace; margin-bottom:2px; transition:all .4s; }
+.sc-lbl { font-size:9px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+.sc-delta { font-size:10px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+
+.ticker { background:rgba(244,162,97,.06); border:1px solid rgba(244,162,97,.15); border-radius:8px; padding:7px 13px; display:flex; align-items:center; gap:10px; }
+.tick-tag { font-size:8.5px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--amber); background:rgba(244,162,97,.12); padding:2px 7px; border-radius:4px; white-space:nowrap; flex-shrink:0; }
+.tick-text { font-size:11px; color:rgba(255,255,255,.52); line-height:1.4; }
+.tick-text b { color:rgba(255,255,255,.8); font-weight:600; }
+
+/* ── PANEL ── */
+.panel-side {
+  grid-area:panel;
+  display:flex; flex-direction:column;
+  gap:11px; padding:16px 18px 12px 8px;
+  overflow-y:auto; scrollbar-width:none;
+}
+.panel-side::-webkit-scrollbar { display:none; }
+
+.panel-section { background:rgba(255,255,255,.027); border:1px solid var(--border); border-radius:14px; padding:15px 17px; }
+.section-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:13px; }
+.section-title { font-size:9.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:rgba(255,255,255,.3); }
+.section-sub { font-size:10px; color:var(--teal); font-family:'JetBrains Mono',monospace; }
+
+/* Sliders */
+.slider-row { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.032); }
+.slider-row:last-child { border-bottom:none; padding-bottom:0; }
+.s-flag { font-size:15px; width:20px; flex-shrink:0; }
+.s-name { font-size:11px; font-weight:600; color:rgba(255,255,255,.74); width:106px; flex-shrink:0; }
+.s-track {
+  -webkit-appearance:none; appearance:none;
+  flex:1; height:4px; border-radius:2px; background:rgba(255,255,255,.09);
+  outline:none; cursor:pointer;
+}
+.s-track::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; border-radius:50%; cursor:pointer; transition:transform .15s; }
+.s-track::-webkit-slider-thumb:hover { transform:scale(1.25); }
+.s-val { font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600; width:34px; text-align:right; flex-shrink:0; transition:color .3s; }
+
+/* Routes */
+.route-item { display:flex; align-items:center; gap:9px; padding:8px 0; border-bottom:1px solid rgba(255,255,255,.03); transition:all .4s; }
+.route-item:last-child { border-bottom:none; padding-bottom:0; }
+.route-flags { font-size:12px; display:flex; align-items:center; gap:3px; white-space:nowrap; flex-shrink:0; }
+.route-arr { font-size:9px; color:rgba(255,255,255,.2); }
+.route-info { flex:1; min-width:0; }
+.route-name { font-size:11px; font-weight:600; color:rgba(255,255,255,.74); }
+.route-comm { font-size:10px; color:rgba(255,255,255,.3); margin-top:1px; }
+.route-status { padding:2px 8px; border-radius:20px; font-size:9.5px; font-weight:700; font-family:'JetBrains Mono',monospace; white-space:nowrap; flex-shrink:0; transition:all .4s; }
+.route-vol { width:42px; height:3px; border-radius:2px; background:rgba(255,255,255,.06); flex-shrink:0; overflow:hidden; }
+.route-vol-fill { height:100%; border-radius:2px; transition:width .5s ease, background .4s; }
+
+/* Commodity chips */
+.com-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+.com-chip { padding:8px 0; border-radius:8px; font-size:11px; font-weight:500; border:1px solid var(--border); color:var(--muted); cursor:pointer; text-align:center; transition:all .2s; }
+.com-chip.active { background:rgba(0,180,216,.14); border-color:rgba(0,180,216,.38); color:var(--teal); font-weight:600; }
+
+/* Action buttons */
+.action-btns { display:flex; gap:8px; }
+.action-btn { flex:1; padding:11px 8px; border-radius:10px; border:1px solid var(--border); background:rgba(255,255,255,.022); font-size:11.5px; font-weight:600; color:var(--muted); cursor:pointer; transition:all .2s; display:flex; align-items:center; justify-content:center; gap:6px; }
+.action-btn.primary { background:rgba(0,180,216,.14); border-color:rgba(0,180,216,.35); color:var(--teal); }
+
+@keyframes pulseVal { 0%{opacity:.5;transform:scale(.95)} 50%{opacity:1;transform:scale(1.04)} 100%{opacity:1;transform:scale(1)} }
+.pulse { animation:pulseVal .4s ease; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- NAV -->
+<nav>
+  <div class="logo">
+    <div class="logo-icon">🌐</div>
+    <div class="logo-text">Trade<em>Wars</em></div>
+    <div class="logo-tag">Tariff Simulator</div>
+  </div>
+  <div class="nav-center">
+    <div class="nav-pill active">Globe</div>
+    <div class="nav-pill">Compare</div>
+    <div class="nav-pill">Timeline</div>
+    <div class="nav-pill">Data</div>
+  </div>
+  <div class="nav-right">
+    <div class="nav-btn ghost" onclick="resetAll()">↺ Reset</div>
+    <div class="nav-btn">Share ↗</div>
+  </div>
+</nav>
+
+<!-- GLOBE SIDE -->
+<div class="globe-side">
+  <div class="scenarios">
+    <div class="sc-label">Scenario</div>
+    <div class="sc-chip" id="sc-baseline" onclick="loadScenario('baseline')">Baseline 2020</div>
+    <div class="sc-chip active" id="sc-uschina" onclick="loadScenario('uschina')">US–China 2025 ↗</div>
+    <div class="sc-chip" id="sc-brexit" onclick="loadScenario('brexit')">Brexit Impact</div>
+    <div class="sc-chip" id="sc-opec" onclick="loadScenario('opec')">OPEC Oil</div>
+    <div class="sc-chip" id="sc-india" onclick="loadScenario('india')">India Surge</div>
+  </div>
+
+  <div class="globe-wrap">
+    <canvas id="globeCanvas"></canvas>
+    <div class="route-label" id="rl-useu" style="top:16%;right:5%;background:rgba(0,180,216,.11);border:1px solid rgba(0,180,216,.3);color:#00b4d8;">🇺🇸 → 🇪🇺 active</div>
+    <div class="route-label" id="rl-cneu" style="top:27%;right:4%;background:rgba(230,57,70,.11);border:1px solid rgba(230,57,70,.3);color:#e63946;">🇨🇳 → 🇪🇺 blocked</div>
+    <div class="route-label" id="rl-reroute" style="bottom:29%;left:4%;background:rgba(244,162,97,.11);border:1px solid rgba(244,162,97,.3);color:#f4a261;">⤳ Rerouting via India</div>
+    <div class="globe-tooltip">
+      <div class="tt-flag" id="tt-flag">🇪🇺</div>
+      <div class="tt-name" id="tt-name">European Union</div>
+      <div class="tt-row"><span class="tt-k">Tariff rate</span><span class="tt-v" id="tt-tariff" style="color:#f4a261">12%</span></div>
+      <div class="tt-row"><span class="tt-k">Trade vol.</span><span class="tt-v" id="tt-vol" style="color:#57cc99">$2.4T</span></div>
+      <div class="tt-row"><span class="tt-k">Status</span><span class="tt-v" id="tt-status" style="color:#00b4d8">Selected ✦</span></div>
+    </div>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-card" style="--accent:#00b4d8;">
+      <div class="sc-lbl">Trade Volume</div>
+      <div class="sc-val" id="val-vol" style="color:#00b4d8">$18.7T</div>
+      <div class="sc-delta" id="delta-vol" style="color:#e63946">↓ 8.3%</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-lbl">Avg Tariff</div>
+      <div class="sc-val" id="val-tariff" style="color:#f4a261">24.6%</div>
+      <div class="sc-delta" id="delta-tariff" style="color:#f4a261">↑ +12.1pts</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-lbl">Rerouted</div>
+      <div class="sc-val" id="val-routes" style="color:#57cc99">14</div>
+      <div class="sc-delta" style="color:#57cc99">routes shifted</div>
+    </div>
+    <div class="stat-card">
+      <div class="sc-lbl">GDP Impact</div>
+      <div class="sc-val" id="val-gdp" style="color:#e63946">−1.8%</div>
+      <div class="sc-delta" style="color:#e63946">est. drag</div>
+    </div>
+  </div>
+
+  <div class="ticker">
+    <div class="tick-tag">Live News</div>
+    <div class="tick-text" id="tickerText"><b>Reuters:</b> EU announces 22% retaliatory tariff on US agriculture — supply chains accelerate shift toward Southeast Asia and Brazil.</div>
+  </div>
+</div>
+
+<!-- CONTROL PANEL -->
+<div class="panel-side">
+
+  <div class="panel-section">
+    <div class="section-head">
+      <span class="section-title">Tariff Controls</span>
+      <span class="section-sub" id="scenarioLabel">US–China 2025</span>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇺🇸</div><div class="s-name">US on China</div>
+      <input type="range" class="s-track" id="sl-usCN" min="0" max="100" value="72" oninput="onSlider()">
+      <div class="s-val" id="v-usCN" style="color:#e63946">72%</div>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇨🇳</div><div class="s-name">China on US</div>
+      <input type="range" class="s-track" id="sl-cnUS" min="0" max="100" value="58" oninput="onSlider()">
+      <div class="s-val" id="v-cnUS" style="color:#f4a261">58%</div>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇪🇺</div><div class="s-name">EU on US</div>
+      <input type="range" class="s-track" id="sl-euUS" min="0" max="100" value="22" oninput="onSlider()">
+      <div class="s-val" id="v-euUS" style="color:#57cc99">22%</div>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇮🇳</div><div class="s-name">India on China</div>
+      <input type="range" class="s-track" id="sl-inCN" min="0" max="100" value="35" oninput="onSlider()">
+      <div class="s-val" id="v-inCN" style="color:#00b4d8">35%</div>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇷🇺</div><div class="s-name">Russia on EU</div>
+      <input type="range" class="s-track" id="sl-ruEU" min="0" max="100" value="80" oninput="onSlider()">
+      <div class="s-val" id="v-ruEU" style="color:#e63946">80%</div>
+    </div>
+    <div class="slider-row">
+      <div class="s-flag">🇧🇷</div><div class="s-name">Brazil on US</div>
+      <input type="range" class="s-track" id="sl-brUS" min="0" max="100" value="18" oninput="onSlider()">
+      <div class="s-val" id="v-brUS" style="color:#57cc99">18%</div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-head">
+      <span class="section-title">Active Trade Routes</span>
+      <span class="section-sub" id="routeCount">6 monitored</span>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇺🇸<div class="route-arr">→</div>🇪🇺</div>
+      <div class="route-info"><div class="route-name">US → European Union</div><div class="route-comm">Semiconductors, Machinery</div></div>
+      <div class="route-status" id="rs-useu" style="background:rgba(87,204,153,.11);color:#57cc99">ACTIVE</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-useu" style="width:82%;background:#57cc99"></div></div>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇨🇳<div class="route-arr">→</div>🇪🇺</div>
+      <div class="route-info"><div class="route-name">China → EU</div><div class="route-comm">Electronics, Textiles</div></div>
+      <div class="route-status" id="rs-cneu" style="background:rgba(230,57,70,.11);color:#e63946">BLOCKED</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-cneu" style="width:12%;background:#e63946"></div></div>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇺🇸<div class="route-arr">→</div>🇮🇳<div class="route-arr">→</div>🇨🇳</div>
+      <div class="route-info"><div class="route-name">US → India → China</div><div class="route-comm">Rerouted intermediary</div></div>
+      <div class="route-status" id="rs-reroute" style="background:rgba(244,162,97,.11);color:#f4a261">REROUTING</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-reroute" style="width:46%;background:#f4a261"></div></div>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇧🇷<div class="route-arr">→</div>🇪🇺</div>
+      <div class="route-info"><div class="route-name">Brazil → EU</div><div class="route-comm">Agriculture, Steel</div></div>
+      <div class="route-status" id="rs-breu" style="background:rgba(87,204,153,.11);color:#57cc99">ACTIVE</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-breu" style="width:60%;background:#57cc99"></div></div>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇮🇳<div class="route-arr">→</div>🇺🇸</div>
+      <div class="route-info"><div class="route-name">India → US</div><div class="route-comm">Textiles, Pharma</div></div>
+      <div class="route-status" id="rs-ineu" style="background:rgba(87,204,153,.11);color:#57cc99">ACTIVE</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-ineu" style="width:55%;background:#57cc99"></div></div>
+    </div>
+    <div class="route-item">
+      <div class="route-flags">🇷🇺<div class="route-arr">→</div>🇪🇺</div>
+      <div class="route-info"><div class="route-name">Russia → EU</div><div class="route-comm">Energy, Raw Materials</div></div>
+      <div class="route-status" id="rs-rueu" style="background:rgba(230,57,70,.11);color:#e63946">BLOCKED</div>
+      <div class="route-vol"><div class="route-vol-fill" id="rv-rueu" style="width:8%;background:#e63946"></div></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-head"><span class="section-title">Commodity Focus</span></div>
+    <div class="com-grid">
+      <div class="com-chip active" id="com-semi" onclick="setCommodity('semi')">💾 Semiconductors</div>
+      <div class="com-chip" id="com-oil"  onclick="setCommodity('oil')">🛢️ Oil &amp; Gas</div>
+      <div class="com-chip" id="com-food" onclick="setCommodity('food')">🌾 Agriculture</div>
+      <div class="com-chip" id="com-text" onclick="setCommodity('text')">👕 Textiles</div>
+    </div>
+  </div>
+
+  <div class="action-btns">
+    <div class="action-btn" onclick="resetAll()">↺ Reset</div>
+    <div class="action-btn" onclick="randomize()">🎲 Random</div>
+    <div class="action-btn primary" id="simBtn" onclick="runSim()">🌍 Run Simulation</div>
+  </div>
+
+</div>
+</div>
+
+<script>
+// ══════════ GLOBE ══════════
+const canvas = document.getElementById('globeCanvas');
+const ctx = canvas.getContext('2d');
+const LON0 = 10, LAT0 = 10;
+
+function sizeCanvas() {
+  const wrap = canvas.parentElement;
+  const s = Math.min(wrap.clientWidth - 56, wrap.clientHeight - 16, 530);
+  canvas.width = s; canvas.height = s;
+}
+sizeCanvas();
+window.addEventListener('resize', () => { sizeCanvas(); });
+
+function proj(lon, lat, R, cx, cy) {
+  const lr = (lon-LON0)*Math.PI/180, ar = lat*Math.PI/180, a0 = LAT0*Math.PI/180;
+  const cc = Math.sin(a0)*Math.sin(ar) + Math.cos(a0)*Math.cos(ar)*Math.cos(lr);
+  if (cc < 0) return null;
+  return { x: cx + R*Math.cos(ar)*Math.sin(lr), y: cy - R*(Math.cos(a0)*Math.sin(ar) - Math.sin(a0)*Math.cos(ar)*Math.cos(lr)) };
+}
+
+function poly(coords, fill, op, R, cx, cy, stroke) {
+  const pts = coords.map(([a,b]) => proj(a,b,R,cx,cy)).filter(Boolean);
+  if (pts.length < 3) return;
+  ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+  pts.forEach(p => ctx.lineTo(p.x, p.y)); ctx.closePath();
+  ctx.globalAlpha = op; ctx.fillStyle = fill; ctx.fill();
+  if (stroke) { ctx.globalAlpha = op*.55; ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+
+function arc(lon1,lat1, lon2,lat2, color, dash, w, R, cx, cy) {
+  const pts = [];
+  for (let t=0; t<=1; t+=0.03) {
+    const p = proj(lon1+(lon2-lon1)*t, lat1+(lat2-lat1)*t, R, cx, cy);
+    if (!p) continue;
+    const lift = Math.sin(t*Math.PI)*R*.1;
+    const dx=p.x-cx, dy=p.y-cy, d=Math.sqrt(dx*dx+dy*dy);
+    if (d<1) continue;
+    const sc = Math.max(0,(d-lift))/d;
+    pts.push({x:cx+dx*sc, y:cy+dy*sc});
+  }
+  if (pts.length<2) return;
+  ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
+  pts.forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.strokeStyle=color; ctx.lineWidth=w;
+  if (dash) ctx.setLineDash([6,4]); else ctx.setLineDash([]);
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+function node(lon, lat, r, color, R, cx, cy) {
+  const p = proj(lon,lat,R,cx,cy); if (!p) return;
+  [r+10,r+5].forEach((rr,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,rr,0,Math.PI*2);ctx.globalAlpha=[.07,.16][i];ctx.fillStyle=color;ctx.fill();});
+  ctx.globalAlpha=1;
+  ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.globalAlpha=.95;ctx.fill();
+  ctx.beginPath();ctx.arc(p.x,p.y,r+4,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=.9;ctx.globalAlpha=.35;ctx.stroke();
+  ctx.globalAlpha=1;
+}
+
+function tcol(v) {
+  if(v<20) return {f:'#1a7060',o:.78};
+  if(v<40) return {f:'#287a52',o:.75};
+  if(v<60) return {f:'#c57030',o:.82};
+  if(v<80) return {f:'#ba4015',o:.84};
+  return {f:'#8c2020',o:.85};
+}
+
+let ST = {usCN:72,cnUS:58,euUS:22,inCN:35,ruEU:80,brUS:18};
+let phase = 0;
+
+function drawGlobe() {
+  const sz=canvas.width, cx=sz/2, cy=sz/2, R=sz*.425;
+  ctx.clearRect(0,0,sz,sz);
+
+  // Base
+  const g=ctx.createRadialGradient(cx-R*.25,cy-R*.3,R*.05,cx,cy,R);
+  g.addColorStop(0,'#0e2744'); g.addColorStop(.55,'#071628'); g.addColorStop(1,'#03090f');
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+
+  // Grid
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();
+  ctx.globalAlpha=.11;ctx.strokeStyle='#00b4d8';ctx.lineWidth=.35;
+  for(const lat of[-60,-30,0,30,60]){const pts=[];for(let lo=-180;lo<=180;lo+=3){const p=proj(lo,lat,R,cx,cy);if(p)pts.push(p);}if(pts.length>1){ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);pts.forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();}}
+  for(const lo of[-120,-60,0,60,120]){const pts=[];for(let la=-90;la<=90;la+=3){const p=proj(lo,la,R,cx,cy);if(p)pts.push(p);}if(pts.length>1){ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);pts.forEach(p=>ctx.lineTo(p.x,p.y));ctx.stroke();}}
+  ctx.restore();ctx.globalAlpha=1;
+
+  // Continents
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();
+  const us=tcol(ST.cnUS), cn=tcol(ST.usCN), ru=tcol(ST.ruEU>50?85:40), ind=tcol(ST.inCN), br=tcol(ST.brUS);
+  const eu={f:'#00b4d8',o:.86};
+
+  poly([[-125,49],[-85,58],[-65,48],[-75,38],[-80,30],[-84,24],[-88,20],[-80,8],[-78,14],[-82,22],[-84,28],[-90,36],[-82,44],[-72,50],[-80,54],[-100,58],[-120,40],[-124,38],[-128,44],[-122,48]],us.f,us.o,R,cx,cy);
+  poly([[-140,60],[-130,58],[-124,50],[-135,60],[-145,62],[-155,70],[-140,72],[-115,70],[-95,68],[-75,70],[-60,66],[-65,62],[-75,56],[-95,60],[-115,60],[-130,62],[-140,60]],'#b06025',.64,R,cx,cy);
+  poly([[-55,70],[-45,66],[-40,70],[-40,76],[-45,80],[-55,82],[-68,72],[-55,70]],'#0d3a5e',.5,R,cx,cy);
+  poly([[-117,32],[-104,20],[-88,16],[-80,8],[-78,12],[-86,16],[-96,20],[-108,28],[-114,32]],'#9a5018',.64,R,cx,cy);
+  poly([[-80,10],[-68,-8],[-56,-20],[-48,-28],[-52,-32],[-56,-42],[-68,-56],[-48,-40],[-34,-4],[-36,0],[-44,6],[-60,6],[-72,10],[-80,10]],br.f,br.o,R,cx,cy);
+
+  poly([[-10,36],[14,36],[26,40],[28,44],[24,52],[16,58],[8,54],[0,48],[-6,42],[-8,38],[-10,36]],eu.f,eu.o,R,cx,cy,'#00d8ff');
+  poly([[-10,36],[-4,44],[-2,44],[0,40],[-6,36],[-10,36]],eu.f,eu.o,R,cx,cy);
+  poly([[-6,50],[2,52],[2,56],[-4,58],[-6,54],[-6,50]],'#0099bb',.72,R,cx,cy);
+  poly([[4,56],[16,58],[26,66],[18,70],[10,62],[4,56]],'#007a9a',.65,R,cx,cy);
+
+  poly([[28,56],[70,58],[120,48],[135,46],[140,56],[100,60],[70,60],[40,60],[28,56]],ru.f,ru.o,R,cx,cy);
+  poly([[28,58],[60,72],[100,70],[140,66],[160,68],[160,60],[140,60],[100,62],[60,62],[40,60],[28,58]],'#7a1818',ru.o*.9,R,cx,cy);
+
+  poly([[36,36],[48,36],[58,24],[54,20],[44,22],[36,32],[36,36]],'#9a5012',.65,R,cx,cy);
+  poly([[-6,36],[20,36],[36,20],[28,8],[10,8],[0,14],[-6,22],[-6,36]],'#6a4828',.68,R,cx,cy);
+  poly([[0,14],[36,20],[38,24],[42,-4],[28,-28],[14,-28],[4,-2],[0,14]],'#5a3818',.7,R,cx,cy);
+  poly([[18,-34],[28,-28],[34,-20],[28,-34],[20,-36],[18,-34]],'#4a2810',.65,R,cx,cy);
+
+  poly([[68,38],[76,30],[80,18],[76,8],[72,14],[66,26],[64,30],[68,38]],ind.f,ind.o,R,cx,cy);
+  poly([[98,22],[106,14],[102,6],[100,4],[102,10],[98,20],[98,22]],'#1e6845',.68,R,cx,cy);
+  poly([[76,38],[92,36],[100,30],[108,24],[116,20],[122,26],[116,36],[104,40],[88,40],[76,38]],cn.f,cn.o,R,cx,cy,cn.o>.82?'#e63946':null);
+  poly([[130,32],[134,36],[136,38],[133,40],[130,36],[130,32]],'#1a5e8a',.72,R,cx,cy);
+  poly([[114,-22],[126,-18],[140,-16],[144,-20],[150,-28],[148,-32],[140,-38],[128,-34],[114,-24]],'#3a5e18',.68,R,cx,cy);
+  ctx.restore();
+
+  // Arcs
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();
+  const useuOk = ST.euUS<55 && ST.usCN<65;
+  const cneuOk = ST.usCN<30 && ST.cnUS<30;
+  const reroute = ST.usCN>45 || ST.cnUS>45;
+  ctx.globalAlpha=useuOk?.85:.38; arc(-80,40,10,50,useuOk?'#00b4d8':'#888',false,2.2,R,cx,cy);
+  ctx.globalAlpha=cneuOk?.78:.35; arc(110,30,10,50,cneuOk?'#57cc99':'#e63946',false,2.0,R,cx,cy);
+  if(reroute){ctx.globalAlpha=.68;arc(-80,38,76,22,'#f4a261',true,1.8,R,cx,cy);ctx.globalAlpha=.5;arc(76,22,110,30,'#f4a261',true,1.5,R,cx,cy);}
+  ctx.globalAlpha=.55; arc(-52,-15,10,50,'#57cc99',false,1.4,R,cx,cy);
+  ctx.globalAlpha=.4;  arc(-2,52,76,22,'#57cc99',false,1.2,R,cx,cy);
+  ctx.globalAlpha=1;
+
+  // Animated dots
+  phase=(phase+.012)%1;
+  const animDot=(lon1,lat1,lon2,lat2,color,offset=0)=>{
+    const t=(phase+offset)%1;
+    const lon=lon1+(lon2-lon1)*t, lat=lat1+(lat2-lat1)*t;
+    const lift=Math.sin(t*Math.PI)*R*.1;
+    const p=proj(lon,lat,R,cx,cy); if(!p) return;
+    const dx=p.x-cx,dy=p.y-cy,d=Math.sqrt(dx*dx+dy*dy); if(d<1) return;
+    const sc=Math.max(0,d-lift)/d;
+    ctx.beginPath();ctx.arc(cx+dx*sc,cy+dy*sc,5,0,Math.PI*2);
+    ctx.fillStyle=color;ctx.globalAlpha=.95;ctx.fill();ctx.globalAlpha=1;
+  };
+  animDot(-80,40,10,50,'#00b4d8');
+  if(reroute) animDot(-80,38,76,22,'#f4a261',.5);
+  ctx.restore();
+
+  // Nodes
+  ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.clip();
+  node(-80,40,5.5,'#00b4d8',R,cx,cy);
+  node(10,50,7,'#00b4d8',R,cx,cy);
+  node(110,30,5.5,ST.usCN>60?'#e63946':'#f4a261',R,cx,cy);
+  node(76,22,4.5,'#57cc99',R,cx,cy);
+  node(-52,-15,4,'#57cc99',R,cx,cy);
+  node(-2,52,3.5,'#00b4d8',R,cx,cy);
+  ctx.restore();
+
+  // Atmosphere + shine
+  const atm=ctx.createRadialGradient(cx,cy,R-4,cx,cy,R+18);
+  atm.addColorStop(0,'rgba(0,180,216,.16)');atm.addColorStop(.5,'rgba(0,180,216,.07)');atm.addColorStop(1,'transparent');
+  ctx.beginPath();ctx.arc(cx,cy,R+18,0,Math.PI*2);ctx.fillStyle=atm;ctx.fill();
+  const sh=ctx.createRadialGradient(cx-R*.3,cy-R*.32,5,cx-R*.2,cy-R*.2,R*.8);
+  sh.addColorStop(0,'rgba(140,220,255,.07)');sh.addColorStop(1,'transparent');
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fillStyle=sh;ctx.fill();
+  ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.strokeStyle='rgba(0,180,216,.22)';ctx.lineWidth=1.5;ctx.stroke();
+}
+
+function loop(){drawGlobe();requestAnimationFrame(loop);}
+loop();
+
+// ══════════ LOGIC ══════════
+function getColor(v){return v<20?'#57cc99':v<40?'#00b4d8':v<60?'#f4a261':'#e63946';}
+
+function styleSlider(id, val){
+  const el=document.getElementById(id), c=getColor(val), p=val+'%';
+  el.style.background=`linear-gradient(to right,${c} 0%,${c} ${p},rgba(255,255,255,.09) ${p})`;
+  let s=document.getElementById('st-'+id);
+  if(!s){s=document.createElement('style');s.id='st-'+id;document.head.appendChild(s);}
+  s.textContent=`#${id}::-webkit-slider-thumb{background:${c};box-shadow:0 0 8px ${c}99;}`;
+}
+
+function compute(){
+  const avg=(ST.usCN+ST.cnUS+ST.euUS+ST.inCN+ST.ruEU+ST.brUS)/6;
+  const vol=(22-avg/100*8).toFixed(1);
+  const gdp=-(avg/100*2.8).toFixed(2);
+  const rerouted=Math.round((ST.usCN+ST.cnUS)/14);
+  return {avg:avg.toFixed(1),vol,gdp,rerouted};
+}
+
+function animVal(id,text,color){
+  const el=document.getElementById(id);
+  el.textContent=text; if(color)el.style.color=color;
+  el.classList.remove('pulse');void el.offsetWidth;el.classList.add('pulse');
+}
+
+function setRoute(id,status,vol,color,bg){
+  const rs=document.getElementById('rs-'+id),rv=document.getElementById('rv-'+id);
+  rs.textContent=status;rs.style.color=color;rs.style.background=bg;
+  rv.style.width=Math.round(vol)+'%';rv.style.background=color;
+}
+
+const HEADLINES={
+  high:'<b>Bloomberg:</b> Record tariff levels trigger emergency WTO session — global trade at 15-year low.',
+  reroute:'<b>WSJ:</b> India emerges as global supply chain hub as US-China trade war forces $800B rerouting.',
+  medium:'<b>Reuters:</b> Supply chains accelerating shift toward Southeast Asia as tariff tensions rise.',
+  low:'<b>FT:</b> Trade flows stabilising as bilateral agreements reduce tariff barriers between major economies.',
+};
+
+function updateAll(){
+  const c=compute(); const avg=parseFloat(c.avg);
+  animVal('val-vol',`$${c.vol}T`,'#00b4d8');
+  animVal('val-tariff',c.avg+'%',avg>35?'#e63946':avg>20?'#f4a261':'#57cc99');
+  animVal('val-routes',c.rerouted.toString(),'#57cc99');
+  animVal('val-gdp',(c.gdp>0?'+':'')+c.gdp+'%',parseFloat(c.gdp)<-1.5?'#e63946':'#f4a261');
+  document.getElementById('delta-vol').textContent=`↓ ${((22-parseFloat(c.vol))/22*100).toFixed(1)}%`;
+  document.getElementById('delta-tariff').textContent=`↑ +${(avg-12).toFixed(1)}pts`;
+
+  // Routes
+  const useuOk=ST.euUS<55&&ST.usCN<65, cneuOk=ST.usCN<30&&ST.cnUS<30, rer=ST.usCN>45||ST.cnUS>45;
+  setRoute('useu',useuOk?'ACTIVE':'STRESSED',Math.max(5,90-ST.euUS*.8),useuOk?'#57cc99':'#f4a261',useuOk?'rgba(87,204,153,.11)':'rgba(244,162,97,.11)');
+  setRoute('cneu',cneuOk?'ACTIVE':'BLOCKED',Math.max(3,80-ST.usCN*.6),cneuOk?'#57cc99':'#e63946',cneuOk?'rgba(87,204,153,.11)':'rgba(230,57,70,.11)');
+  setRoute('reroute',rer?'REROUTING':'INACTIVE',rer?Math.min(90,(ST.usCN+ST.cnUS)/2.5):8,rer?'#f4a261':'#555',rer?'rgba(244,162,97,.11)':'rgba(60,60,60,.1)');
+  setRoute('breu',ST.brUS>60?'STRESSED':'ACTIVE',Math.max(10,75-ST.brUS*.5),ST.brUS>60?'#f4a261':'#57cc99',ST.brUS>60?'rgba(244,162,97,.11)':'rgba(87,204,153,.11)');
+  setRoute('ineu','ACTIVE',Math.max(8,70-ST.inCN*.3),'#57cc99','rgba(87,204,153,.11)');
+  setRoute('rueu',ST.ruEU>60?'BLOCKED':'LIMITED',ST.ruEU>60?Math.max(2,100-ST.ruEU):55,ST.ruEU>60?'#e63946':'#f4a261',ST.ruEU>60?'rgba(230,57,70,.11)':'rgba(244,162,97,.11)');
+
+  document.getElementById('rl-useu').style.opacity=useuOk?'1':'.45';
+  document.getElementById('rl-cneu').style.opacity=!cneuOk?'1':'.35';
+  document.getElementById('rl-reroute').style.opacity=rer?'1':'.18';
+
+  // Tooltip
+  const euT=Math.round((ST.euUS+ST.usCN*.1)/1.1);
+  document.getElementById('tt-tariff').textContent=euT+'%';
+  document.getElementById('tt-tariff').style.color=getColor(euT);
+  document.getElementById('tt-vol').textContent='$'+(2.4-ST.euUS*.015).toFixed(1)+'T';
+
+  // Ticker
+  let h=avg>50?HEADLINES.high:rer?HEADLINES.reroute:avg>28?HEADLINES.medium:HEADLINES.low;
+  document.getElementById('tickerText').innerHTML=h;
+}
+
+const KEYS=['usCN','cnUS','euUS','inCN','ruEU','brUS'];
+const ID={usCN:'sl-usCN',cnUS:'sl-cnUS',euUS:'sl-euUS',inCN:'sl-inCN',ruEU:'sl-ruEU',brUS:'sl-brUS'};
+const VID={usCN:'v-usCN',cnUS:'v-cnUS',euUS:'v-euUS',inCN:'v-inCN',ruEU:'v-ruEU',brUS:'v-brUS'};
+
+function onSlider(){
+  KEYS.forEach(k=>{
+    ST[k]=+document.getElementById(ID[k]).value;
+    document.getElementById(VID[k]).textContent=ST[k]+'%';
+    document.getElementById(VID[k]).style.color=getColor(ST[k]);
+    styleSlider(ID[k],ST[k]);
+  });
+  document.getElementById('scenarioLabel').textContent='Custom';
+  document.querySelectorAll('.sc-chip').forEach(e=>e.classList.remove('active'));
+  updateAll();
+}
+
+const SCENARIOS={
+  baseline:{usCN:8,cnUS:6,euUS:5,inCN:12,ruEU:8,brUS:5,label:'Baseline 2020',h:'<b>FT:</b> Global trade at record levels as multilateral agreements reduce tariff barriers worldwide.'},
+  uschina:{usCN:72,cnUS:58,euUS:22,inCN:35,ruEU:80,brUS:18,label:'US–China 2025',h:'<b>Reuters:</b> EU announces 22% retaliatory tariff on US agriculture — supply chains shift toward Southeast Asia.'},
+  brexit:{usCN:25,cnUS:20,euUS:38,inCN:18,ruEU:75,brUS:12,label:'Brexit Impact',h:'<b>BBC:</b> UK-EU trade disruption reshapes European supply chains as new border frictions add 30% cost.'},
+  opec:{usCN:30,cnUS:28,euUS:15,inCN:22,ruEU:95,brUS:8,label:'OPEC Oil Crisis',h:'<b>Bloomberg:</b> OPEC cuts trigger energy tariff cascade — Russia-EU pipeline routes face 95% effective blockade.'},
+  india:{usCN:65,cnUS:55,euUS:18,inCN:45,ruEU:70,brUS:22,label:'India Surge',h:'<b>WSJ:</b> India emerges as global hub as US-China tensions create $800B supply chain rerouting opportunity.'},
+};
+
+function loadScenario(key){
+  const s=SCENARIOS[key]; Object.assign(ST,s);
+  KEYS.forEach(k=>{document.getElementById(ID[k]).value=ST[k];document.getElementById(VID[k]).textContent=ST[k]+'%';document.getElementById(VID[k]).style.color=getColor(ST[k]);styleSlider(ID[k],ST[k]);});
+  document.querySelectorAll('.sc-chip').forEach(e=>e.classList.remove('active'));
+  document.getElementById('sc-'+key)?.classList.add('active');
+  document.getElementById('scenarioLabel').textContent=s.label;
+  document.getElementById('tickerText').innerHTML=s.h;
+  updateAll();
+}
+
+function resetAll(){loadScenario('uschina');}
+
+function randomize(){
+  ST={usCN:Math.round(Math.random()*90),cnUS:Math.round(Math.random()*90),euUS:Math.round(Math.random()*60),inCN:Math.round(Math.random()*70),ruEU:Math.round(Math.random()*100),brUS:Math.round(Math.random()*50)};
+  KEYS.forEach(k=>{document.getElementById(ID[k]).value=ST[k];document.getElementById(VID[k]).textContent=ST[k]+'%';document.getElementById(VID[k]).style.color=getColor(ST[k]);styleSlider(ID[k],ST[k]);});
+  document.querySelectorAll('.sc-chip').forEach(e=>e.classList.remove('active'));
+  document.getElementById('scenarioLabel').textContent='Custom';
+  updateAll();
+}
+
+function runSim(){
+  const b=document.getElementById('simBtn');
+  b.textContent='⚙ Simulating...';b.style.opacity='.7';
+  setTimeout(()=>{
+    updateAll();
+    b.textContent='✓ Done!';b.style.opacity='1';
+    b.style.background='rgba(87,204,153,.14)';b.style.borderColor='rgba(87,204,153,.35)';b.style.color='#57cc99';
+    setTimeout(()=>{b.textContent='🌍 Run Simulation';b.style.background='';b.style.borderColor='';b.style.color='';},2200);
+  },900);
+}
+
+function setCommodity(key){
+  document.querySelectorAll('.com-chip').forEach(e=>e.classList.remove('active'));
+  document.getElementById('com-'+key).classList.add('active');
+}
+
+// Init
+KEYS.forEach(k=>styleSlider(ID[k],ST[k]));
+updateAll();
+</script>
+</body>
+</html>
